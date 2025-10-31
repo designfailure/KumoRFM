@@ -1,0 +1,50 @@
+# KumoRFM Device and RF Configuration
+
+device:
+  port: "/dev/ttyUSB0"  # Serial port (Linux/Mac) or "COM3" (Windows)
+  baudrate: 115200
+  timeout: 1.0
+  auto_reconnect: true
+  connection_retry: 3
+
+# RF Parameters
+rf:
+  min_frequency: 24.0  # MHz
+  max_frequency: 1766.0  # MHz
+  default_gain: 20.0
+  default_bandwidth: 2.4e6  # Hz
+  default_sample_rate: 2.4e6  # Hz
+
+# Frequency Bands
+bands:
+  HF:
+    range: [3, 30]
+    description: "High Frequency"
+  VHF_LOW:
+    range: [30, 88]
+    description: "VHF Low Band"
+  FM:
+    range: [88, 108]
+    description: "FM Radio Band"
+  VHF_HIGH:
+    range: [108, 300]
+    description: "VHF High Band"
+  UHF:
+    range: [300, 1000]
+    description: "UHF Band"
+
+# Scanning Defaults
+scanning:
+  default_step: 0.1  # MHz
+  max_points: 10000
+  default_duration: 10.0  # seconds
+  default_interval: 0.1  # seconds
+
+# Features
+features:
+  rf_monitoring: true
+  signal_processing: true
+  frequency_management: true
+  device_control: true
+  visualizations: true
+  history_export: true
