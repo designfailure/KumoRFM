@@ -2,12 +2,15 @@
 Gradio UI for KumoRFM Agent
 """
 
-from typing import List, Tuple
+from typing import List, Tuple, Optional
+import os
 
 import gradio as gr
 
 from ..agent.kumorfm_agent import KumoRFMAgent
 from ..kumo.core import KumoRFM
+from ..data.xls_processor import XLSDataProcessor
+from ..data.prediction_engine import RFPredictionEngine
 from ..utils.config import config
 from ..utils.logger import app_logger as logger
 
@@ -24,9 +27,20 @@ class GradioKumoRFMApp:
         """Initialize Gradio application"""
         logger.info("Initializing Gradio KumoRFM App...")
 
-        # Initialize KumoRFM and Agent
+        # Initialize KumoRFM
         self.kumorfm = KumoRFM()
-        self.agent = KumoRFMAgent(kumorfm=self.kumorfm)
+
+        # Initialize XLS processor and prediction engine
+        self.xls_processor = XLSDataProcessor()
+        self.prediction_engine = RFPredictionEngine()
+        self.current_file = None
+
+        # Initialize Agent with XLS support
+        self.agent = KumoRFMAgent(
+            kumorfm=self.kumorfm,
+            xls_processor=self.xls_processor,
+            prediction_engine=self.prediction_engine
+        )
 
         # Connect to device
         try:
@@ -111,6 +125,49 @@ class GradioKumoRFMApp:
         """Quick action: Get status"""
         return self.get_status()
 
+    def handle_file_upload(self, file) -> str:
+        """Handle XLS/XLSX file upload"""
+        if file is None:
+            return "⚠️ Prosim izberi datoteko"
+
+        try:
+            file_path = file.name
+            logger.info(f"File uploaded: {file_path}")
+
+            # Load file
+            result = self.xls_processor.load_file(file_path)
+            self.current_file = os.path.basename(file_path)
+
+            # Get summary
+            summary = self.xls_processor.get_data_summary()
+
+            status_text = f"✅ **Datoteka naložena**: {self.current_file}\n\n"
+            status_text += f"**Vrstic**: {summary['total_rows']}\n"
+            status_text += f"**Stolpcev**: {summary['columns']}\n\n"
+
+            if 'frequency_range' in summary:
+                fr = summary['frequency_range']
+                status_text += f"**Frekvenčno območje**: {fr['min_mhz']:.2f} - {fr['max_mhz']:.2f} MHz\n"
+                status_text += f"**Razpon**: {fr['range_mhz']:.2f} MHz\n\n"
+
+            status_text += "**Struktura**:\n"
+            structure = self.xls_processor.detect_data_structure()
+            status_text += f"- Frekvenca: {'✅' if structure['has_frequency_data'] else '❌'}\n"
+            status_text += f"- Signal: {'✅' if structure['has_signal_data'] else '❌'}\n"
+            status_text += f"- Časovni žig: {'✅' if structure['has_timestamp_data'] else '❌'}\n\n"
+
+            status_text += "📝 **Sedaj lahko postavite vprašanja o podatkih!**\n"
+            status_text += "Primeri:\n"
+            status_text += "- Analiziraj naložene podatke\n"
+            status_text += "- Poišči vrhove signalov\n"
+            status_text += "- Napoveduj optimalne kanale\n"
+
+            return status_text
+
+        except Exception as e:
+            logger.error(f"Failed to handle file upload: {e}")
+            return f"❌ **Napaka pri nalaganju**: {str(e)}"
+
     def _create_interface(self) -> gr.Blocks:
         """Create Gradio interface"""
 
@@ -126,12 +183,26 @@ class GradioKumoRFMApp:
             gr.Markdown(
                 """
                 # 🛰️ KumoRFM Agent Assistant
-                ### Inteligentni agent za upravljanje RF sistemov
+                ### Inteligentni agent za upravljanje RF sistemov & analizo podatkov
 
                 Postavi vprašanje ali zahtevaj operacijo v naravnem jeziku!
                 """,
                 elem_classes="header",
             )
+
+            # File upload section
+            with gr.Row():
+                with gr.Column():
+                    gr.Markdown("### 📁 Naloži XLS/XLSX datoteko za analizo")
+                    file_upload = gr.File(
+                        label="Izberi XLS/XLSX datoteko",
+                        file_types=[".xls", ".xlsx"],
+                        type="filepath"
+                    )
+                    file_status = gr.Markdown(value="📂 Nobena datoteka naložena")
+                    upload_btn = gr.Button("📤 Naloži in analiziraj", variant="secondary", size="sm")
+
+            gr.Markdown("---")
 
             with gr.Row():
                 # Left column: Chat
@@ -162,7 +233,11 @@ class GradioKumoRFMApp:
                             "Prikaži status KumoRFM sistema",
                             "Nastavi frekvenco na 100 MHz",
                             "Poišči optimalno frekvenco v območju 200-300 MHz",
-                            "Kaj je trenutno stanje naprave?",
+                            "Analiziraj naložene XLS podatke",
+                            "Poišči vrhove signalov v naloženih podatkih",
+                            "Napoveduj optimalne kanale iz XLS podatkov",
+                            "Pokaži anomalije v naloženih podatkih",
+                            "Prikaži statistiko po frekvenčnih pasovih",
                         ],
                         inputs=msg_input,
                         label="💡 Primeri zahtev",
@@ -191,11 +266,19 @@ class GradioKumoRFMApp:
                         - 📊 Analiza signalov
                         - 🎚️ Upravljanje frekvenc
                         - 🔧 Kontrola naprav
+                        - 📁 Analiza XLS/XLSX podatkov
+                        - 🎯 Predikcije in anomalije
+                        - 📻 Optimalni kanali
 
                         **Navodila**:
-                        1. Vnesi zahtevo v naraven slovenščini
-                        2. Agent bo izvršil ustrezne operacije
-                        3. Rezultati bodo prikazani v klepetu
+                        1. Naloži XLS datoteko (opcijsko)
+                        2. Vnesi zahtevo v naravni slovenščini
+                        3. Agent bo izvršil ustrezne operacije
+                        4. Rezultati bodo prikazani v klepetu
+
+                        **XLS Format**:
+                        - Stolpci: Frequency, Signal, Timestamp...
+                        - Podatki: RF meritve, spektralne analize
                         """
                     )
 
@@ -225,6 +308,9 @@ class GradioKumoRFMApp:
 
             # Refresh status
             refresh_status_btn.click(fn=self.get_status, outputs=[status_display])
+
+            # File upload
+            upload_btn.click(fn=self.handle_file_upload, inputs=[file_upload], outputs=[file_status])
 
             # Footer
             gr.Markdown(

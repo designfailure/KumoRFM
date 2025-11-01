@@ -26,13 +26,19 @@ class KumoRFMAgent:
     """
 
     def __init__(
-        self, kumorfm: Optional[KumoRFM] = None, custom_config: Optional[Dict] = None
+        self,
+        kumorfm: Optional[KumoRFM] = None,
+        xls_processor: Optional[Any] = None,
+        prediction_engine: Optional[Any] = None,
+        custom_config: Optional[Dict] = None
     ):
         """
         Initialize KumoRFM Agent
 
         Args:
             kumorfm: KumoRFM instance (creates new if None)
+            xls_processor: XLS data processor (optional)
+            prediction_engine: Prediction engine (optional)
             custom_config: Optional custom configuration
         """
         logger.info("Initializing KumoRFM Agent...")
@@ -43,11 +49,19 @@ class KumoRFMAgent:
         # KumoRFM Core
         self.kumorfm = kumorfm or KumoRFM()
 
+        # XLS Analysis components
+        self.xls_processor = xls_processor
+        self.prediction_engine = prediction_engine
+
         # Initialize LLM
         self.llm = self._create_llm()
 
-        # Create tools
-        self.tools = create_kumorfm_tools(self.kumorfm)
+        # Create tools (with optional XLS support)
+        self.tools = create_kumorfm_tools(
+            self.kumorfm,
+            xls_processor=self.xls_processor,
+            prediction_engine=self.prediction_engine
+        )
 
         # Load system prompt
         self.system_prompt = self._load_system_prompt()
@@ -58,7 +72,7 @@ class KumoRFMAgent:
         # Conversation history
         self.conversation_history: List[Dict[str, str]] = []
 
-        logger.info("KumoRFM Agent initialized successfully")
+        logger.info(f"KumoRFM Agent initialized successfully with {len(self.tools)} tools")
 
     def _create_llm(self):
         """Create LLM instance"""
